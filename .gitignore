@@ -1,2 +1,6 @@
 .venv/
 runs/
+__pycache__/
+data/
+div2k/
+logs/

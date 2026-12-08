@@ -91,22 +91,29 @@ def _with_ones(X):
     return torch.cat([X, torch.ones(X.shape[0], 1, device=X.device, dtype=X.dtype)], 1)
 
 
-def gptq_round(W, b, X, bits, damp=0.01):
+def gptq_round(W, b, X, bits, damp=0.01, start=None):
     """Round [W | b] column by column (weights per row, bias per tensor), compensating each column's error
-    on the remaining columns through the inverse Hessian of the inputs X (plus the constant)."""
+    on the remaining columns through the inverse Hessian of the inputs X (plus the constant).
+    With start = (W_start, b_start), what is rounded is the delta from the start (scales from the delta,
+    as in rounding.round_state with delta_from) and the start is added back; the compensation is unchanged."""
     A = _with_ones(X)
     H = A.T @ A / A.shape[0]
     H += damp * H.diagonal().mean() * torch.eye(H.shape[0], device=X.device, dtype=X.dtype)
     U = torch.linalg.cholesky(torch.cholesky_inverse(torch.linalg.cholesky(H)), upper=True)
     Wb = torch.cat([W, b[:, None]], 1).clone()
     levels = 2 ** (bits - 1) - 1
-    sw = W.abs().amax(1, keepdim=True).clamp_min(1e-12) / levels
-    sb = b.abs().max().clamp_min(1e-12) / levels
+    if start is None:
+        S = torch.zeros_like(Wb)
+    else:
+        S = torch.cat([start[0], start[1][:, None]], 1).to(Wb.device, Wb.dtype)
+    D = Wb - S
+    sw = D[:, :-1].abs().amax(1, keepdim=True).clamp_min(1e-12) / levels
+    sb = D[:, -1].abs().max().clamp_min(1e-12) / levels
     Q = torch.zeros_like(Wb)
     n = Wb.shape[1]
     for j in range(n):
         s = sb if j == n - 1 else sw
-        q = torch.round(Wb[:, j:j + 1] / s) * s
+        q = S[:, j:j + 1] + torch.round((Wb[:, j:j + 1] - S[:, j:j + 1]) / s) * s
         Q[:, j:j + 1] = q
         Wb[:, j:] -= ((Wb[:, j:j + 1] - q) / U[j, j]) @ U[j:j + 1, j:]
     return Q[:, :-1].contiguous(), Q[:, -1].contiguous()
@@ -122,11 +129,18 @@ def ridge_resolve(X, target, W0, b0, lam):
     return sol[:-1].T.contiguous(), sol[-1].contiguous()
 
 
-def repair(state, coords, feats, bits, resolve=True, lam=1e-2, damp=1e-2, first_bits=None, w0=30.0, w0_initial=30.0):
-    """Returns the repaired, rounded state (an OrderedDict with the same keys)."""
+def repair(state, coords, feats, bits, resolve=True, lam=1e-2, damp=1e-2, first_bits=None, w0=30.0, w0_initial=30.0,
+           delta_from=None):
+    """Returns the repaired, rounded state (an OrderedDict with the same keys).
+    With delta_from (the fit's start, same keys), every tensor is coded as a delta from the start: the first
+    layer as a plain per-row delta at first_bits (default: bits, no 16-bit exception), the rest re-solved as
+    before and then GPTQ-rounded as a delta."""
     z_exact, _ = preacts(state, coords, w0, w0_initial)
     st = OrderedDict(state)
-    if first_bits is not None:
+    if delta_from is not None:
+        first = OrderedDict((k, state[k]) for k in ("net.0.linear.weight", "net.0.linear.bias"))
+        st.update(round_state(first, first_bits if first_bits is not None else bits, per_channel=True, delta_from=delta_from))
+    elif first_bits is not None:
         for k in ("net.0.linear.weight", "net.0.linear.bias"):
             st[k] = quantise(state[k], first_bits, per_channel=True)
     n_hidden = len(z_exact) - 1
@@ -137,7 +151,8 @@ def repair(state, coords, feats, bits, resolve=True, lam=1e-2, damp=1e-2, first_
         W0, b0 = state[name + ".weight"], state[name + ".bias"]
         target = z_exact[k] if k < n_hidden else feats
         W, b = ridge_resolve(X, target, W0, b0, lam) if resolve else (W0, b0)
-        st[name + ".weight"], st[name + ".bias"] = gptq_round(W, b, X, bits, damp)
+        start = None if delta_from is None else (delta_from[name + ".weight"], delta_from[name + ".bias"])
+        st[name + ".weight"], st[name + ".bias"] = gptq_round(W, b, X, bits, damp, start)
     return st
 
 

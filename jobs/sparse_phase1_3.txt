@@ -1,0 +1,9 @@
+# Phase 1 re-split at 19:35 UTC (remaining jobs, six pods; sp4 keeps its 19:30 list). python launch.py jobs/sparse_phase1_N.txt --parallel 1 --out runs/sparse --logs logs
+python sparse_delta.py fit --dataset kodak --image 1 --crop 2 --layer_size 40 --num_layers 10 --seed 0 --num_iters 10000 --lr 2e-4 --lam 3e-2 --penalty l1prox --out runs/sparse --tag sp1_im1_w40_l1prox_3e-2
+python sparse_delta.py fit --dataset kodak --image 1 --crop 2 --layer_size 56 --num_layers 10 --seed 0 --num_iters 10000 --lr 2e-4 --lam 0.1 --penalty l1prox --out runs/sparse --tag sp1_im1_w56_l1prox_0.1
+python sparse_delta.py fit --dataset kodak --image 8 --crop 2 --layer_size 40 --num_layers 10 --seed 0 --num_iters 10000 --lr 2e-4 --lam 1e-2 --penalty l1prox --out runs/sparse --tag sp1_im8_w40_l1prox_1e-2
+python sparse_delta.py fit --dataset kodak --image 8 --crop 2 --layer_size 56 --num_layers 10 --seed 0 --num_iters 10000 --lr 2e-4 --lam 0 --penalty l1prox --out runs/sparse --tag sp1_im8_w56_l1prox_0
+python sparse_delta.py fit --dataset kodak --image 8 --crop 2 --layer_size 56 --num_layers 10 --seed 0 --num_iters 10000 --lr 2e-4 --lam 0.3 --penalty l1prox --out runs/sparse --tag sp1_im8_w56_l1prox_0.3
+python sparse_delta.py fit --dataset kodak --image 20 --crop 2 --layer_size 40 --num_layers 10 --seed 0 --num_iters 10000 --lr 2e-4 --lam 0 --penalty l1prox --out runs/sparse --tag sp1_im20_w40_l1prox_0
+python sparse_delta.py fit --dataset kodak --image 20 --crop 2 --layer_size 40 --num_layers 10 --seed 0 --num_iters 10000 --lr 2e-4 --lam 3e-3 --penalty l1prox --out runs/sparse --tag sp1_im20_w40_l1prox_3e-3
+python sparse_delta.py fit --dataset kodak --image 20 --crop 2 --layer_size 40 --num_layers 10 --seed 0 --num_iters 10000 --lr 2e-4 --lam 1e-4 --penalty l1 --out runs/sparse --tag sp1_im20_w40_l1_1e-4
